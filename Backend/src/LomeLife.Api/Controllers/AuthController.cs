@@ -3,6 +3,7 @@ using LomeLife.Application.Contracts;
 using LomeLife.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LomeLife.Api.Controllers;
 
@@ -21,6 +22,7 @@ public sealed class AuthController : LomeLifeController
     /// <summary>Inscription : compte + personnage initial. Retourne un JWT.</summary>
     [HttpPost("register")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     [ProducesResponseType(typeof(ApiResponse<AuthResponseDto>), 201)]
     public async Task<IActionResult> Register([FromBody] RegisterRequestDto dto, CancellationToken ct)
     {
@@ -32,6 +34,7 @@ public sealed class AuthController : LomeLifeController
     /// <summary>Connexion : retourne un JWT (sessionToken).</summary>
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     [ProducesResponseType(typeof(ApiResponse<AuthResponseDto>), 200)]
     public async Task<IActionResult> Login([FromBody] LoginRequestDto dto, CancellationToken ct)
     {

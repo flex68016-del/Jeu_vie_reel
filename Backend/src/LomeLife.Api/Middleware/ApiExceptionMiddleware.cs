@@ -49,8 +49,11 @@ public sealed class ApiExceptionMiddleware
                 lle.Details.Select(d => new FieldErrorDto(d.Field, d.Issue)).ToList()),
             DbUpdateConcurrencyException => (409, "CONFLICT",
                 "Conflit de concurrence — réessayez.", (IReadOnlyList<FieldErrorDto>?)null),
+            // Jamais de stack trace ni de ToString() au client, même en dev :
+            // ex.Message au maximum en développement, message générique sinon.
+            // La stack complète est loguée côté serveur (LogError ci-dessous).
             _ => (500, "INTERNAL_ERROR",
-                _env.IsDevelopment() ? ex.ToString() : "Erreur interne.",
+                _env.IsDevelopment() ? ex.Message : "Erreur interne.",
                 (IReadOnlyList<FieldErrorDto>?)null)
         };
 

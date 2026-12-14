@@ -9,7 +9,11 @@ namespace LomeLife.Application.Security;
 /// </summary>
 public static class PasswordHasher
 {
-    private const int Iterations = 100_000;
+    // 120 000 itérations PBKDF2-SHA256 (recommandation OWASP minimale).
+    // Les itérations sont stockées DANS chaque hash (format pbkdf2-sha256$iter$...),
+    // donc Verify() relit les anciens hash à 100 000 sans migration : les nouveaux
+    // comptes sont plus forts, les anciens restent vérifiables.
+    private const int Iterations = 120_000;
     private const int SaltSize = 16;
     private const int HashSize = 32;
     private const string Prefix = "pbkdf2-sha256";

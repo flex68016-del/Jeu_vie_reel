@@ -4,6 +4,7 @@ using LomeLife.Domain;
 using LomeLife.Domain.Entities;
 using LomeLife.Domain.Errors;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace LomeLife.Application.Services;
 
@@ -33,14 +34,17 @@ public sealed class EconomyService : IEconomyService
 {
     internal const string Debit = "DEBIT";
     internal const string Credit = "CREDIT";
+    private const long LargeAmountThreshold = 1_000_000; // seuil de log sécurité (montants suspects)
 
     private readonly IAppDbContext _db;
     private readonly EconomyOptions _options;
+    private readonly ILogger<EconomyService>? _logger;
 
-    public EconomyService(IAppDbContext db, EconomyOptions options)
+    public EconomyService(IAppDbContext db, EconomyOptions options, ILogger<EconomyService>? logger = null)
     {
         _db = db;
         _options = options;
+        _logger = logger;
     }
 
     public async Task<WalletResponseDto> GetWalletAsync(Guid userId, CancellationToken ct = default)
@@ -76,12 +80,19 @@ public sealed class EconomyService : IEconomyService
     public async Task<PaymentResponseDto> PayAsync(
         Guid payerUserId, PaymentRequestDto dto, string idempotencyKey, CancellationToken ct = default)
     {
-        if (dto.RequestId.HasValue)
-        {
-            return await SettleRequestAsync(payerUserId, dto, idempotencyKey, ct);
-        }
+        // Atomicité : débit/crédit + transactions + ledger dans UNE transaction SQL.
+        // Déjà ouverte par IIdempotencyService dans le flux API → non imbriquée.
+        await using var tx = await _db.BeginTransactionIfNeededAsync(ct);
 
-        return await DirectPaymentAsync(payerUserId, dto, idempotencyKey, ct);
+        var result = dto.RequestId.HasValue
+            ? await SettleRequestAsync(payerUserId, dto, idempotencyKey, ct)
+            : await DirectPaymentAsync(payerUserId, dto, idempotencyKey, ct);
+
+        if (tx is not null)
+        {
+            await tx.CommitAsync(ct);
+        }
+        return result;
     }
 
     // ------------------------------------------------------------------
@@ -105,6 +116,7 @@ public sealed class EconomyService : IEconomyService
             throw LomeLifeException.Validation("Montant invalide (entier FCFA > 0 requis).",
                 new FieldError("amount", "must_be_positive_integer"));
         }
+        LogIfLargeAmount(dto.Amount.Value, $"direct payment {payerUserId} -> {dto.ToUserId}");
         var reason = (dto.Reason ?? string.Empty).Trim();
         if (reason.Length is 0 or > 140)
         {
@@ -170,6 +182,7 @@ public sealed class EconomyService : IEconomyService
             throw LomeLifeException.Validation("Le montant doit correspondre au montant convenu.",
                 new FieldError("amount", "must_match_agreed_amount"));
         }
+        LogIfLargeAmount(amount, $"settlement request {request.Id}");
 
         var providerWallet = await EnsureWalletAsync(providerCharacter.UserId, ct);
         ApplyCredit(providerWallet, amount);
@@ -206,6 +219,7 @@ public sealed class EconomyService : IEconomyService
     {
         var amount = request.AgreedAmount
             ?? throw LomeLifeException.Unprocessable("NO_AGREED_AMOUNT", "Montant convenu absent.");
+        LogIfLargeAmount(amount, $"reservation request {request.Id}");
 
         var clientCharacter = await _db.Characters.AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == request.ClientCharacterId, ct)
@@ -228,6 +242,7 @@ public sealed class EconomyService : IEconomyService
         {
             return; // rien à rembourser
         }
+        LogIfLargeAmount(amount.Value, $"refund request {request.Id}");
 
         var clientCharacter = await _db.Characters.AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == request.ClientCharacterId, ct)
@@ -267,6 +282,15 @@ public sealed class EconomyService : IEconomyService
             Amount = amount,
             Direction = direction
         });
+
+    private void LogIfLargeAmount(long amount, string context)
+    {
+        if (amount > LargeAmountThreshold)
+        {
+            _logger?.LogWarning(
+                "Montant élevé ({Amount} FCFA) : opération {Context}.", amount, context);
+        }
+    }
 
     private static string UserAccount(Guid userId) => $"user:{userId}";
     private static string EscrowAccount(Guid requestId) => $"escrow:{requestId}";

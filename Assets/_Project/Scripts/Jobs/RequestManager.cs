@@ -20,7 +20,8 @@ namespace LomeLife.Jobs
             Accepted,
             InProgress,
             Completed,
-            Cancelled
+            Cancelled,
+            Disputed
         }
 
         [SerializeField] private ApiClient _apiClient;
@@ -47,23 +48,25 @@ namespace LomeLife.Jobs
             }
 
             _requests.Clear();
-            if (result.Data.requests != null)
+            if (result.Data != null)
             {
-                _requests.AddRange(result.Data.requests);
+                _requests.AddRange(result.Data);
             }
             RequestsChanged?.Invoke();
             return true;
         }
 
-        /// <summary>Publie une nouvelle demande de prestation (intention envoyee au serveur).</summary>
-        public async Task<bool> PublishAsync(string type, string origin, string destination, long amountFcfa)
+        /// <summary>Publie une nouvelle demande de prestation (intention envoyee au serveur).
+        /// description est requise par le backend (1-1000 caracteres).</summary>
+        public async Task<bool> PublishAsync(string type, string description, string origin, string destination, long amountFcfa)
         {
             var result = await _apiClient.CreateRequestAsync(new ApiClient.CreateRequestPayload
             {
-                type = type,
-                origin = origin,
-                destination = destination,
-                amountFcfa = amountFcfa
+                serviceType = type,
+                description = description,
+                proposedAmount = amountFcfa,
+                pickupLabel = origin,
+                destinationLabel = destination
             });
 
             if (!result.Success)
@@ -76,10 +79,26 @@ namespace LomeLife.Jobs
             return true;
         }
 
-        /// <summary>Accepte une demande recue (role client de la course).</summary>
+        /// <summary>Accepte une demande recue. Le backend exige un montant : on propose
+        /// la contre-offre en cours si elle existe, sinon le montant propose initial.</summary>
         public async Task<bool> AcceptAsync(string requestId)
         {
-            var result = await _apiClient.AcceptRequestAsync(requestId);
+            long amount = 0;
+            foreach (var r in _requests)
+            {
+                if (r.id == requestId)
+                {
+                    amount = r.counterAmount > 0 ? r.counterAmount : r.proposedAmount;
+                    break;
+                }
+            }
+            if (amount <= 0)
+            {
+                Debug.LogWarning($"[RequestManager] Accept impossible : montant inconnu pour {requestId}.");
+                return false;
+            }
+
+            var result = await _apiClient.AcceptRequestAsync(requestId, amount);
             if (!result.Success)
             {
                 Debug.LogWarning($"[RequestManager] Accept echec : {result.Error}");
@@ -115,16 +134,20 @@ namespace LomeLife.Jobs
             return true;
         }
 
-        /// <summary>Traduit le statut serveur en RequestStatus local pour l'UI.</summary>
+        /// <summary>Traduit le statut serveur (enum RequestState backend) en RequestStatus local pour l'UI.</summary>
         public static RequestStatus ParseStatus(string serverStatus)
         {
             switch ((serverStatus ?? string.Empty).ToLowerInvariant())
             {
-                case "accepted": return RequestStatus.Accepted;
+                case "negotiating":
+                case "reserved": return RequestStatus.Accepted;
                 case "in_progress": return RequestStatus.InProgress;
-                case "completed": return RequestStatus.Completed;
+                case "completed":
+                case "paid":
+                case "rated": return RequestStatus.Completed;
                 case "cancelled": return RequestStatus.Cancelled;
-                default: return RequestStatus.Published;
+                case "disputed": return RequestStatus.Disputed;
+                default: return RequestStatus.Published; // PUBLISHED, DIFFUSED
             }
         }
     }

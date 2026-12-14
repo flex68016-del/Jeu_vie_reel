@@ -29,6 +29,9 @@ public sealed class LomeLifeApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Requests__DiffusionDelaySeconds", "3600");
         Environment.SetEnvironmentVariable("Requests__PnjDelaySeconds", "3600");
         Environment.SetEnvironmentVariable("RateLimiting__PermitLimit", "10000");
+        // La policy "auth" (register/login) est volontairement permissive en test :
+        // les tests enchaînent >5 inscriptions depuis la même IP de test.
+        Environment.SetEnvironmentVariable("RateLimiting__AuthPermitLimit", "10000");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -44,7 +47,8 @@ public sealed class LomeLifeApiFactory : WebApplicationFactory<Program>
                 ["Requests:PollSeconds"] = "60",
                 ["Requests:DiffusionDelaySeconds"] = "3600",
                 ["Requests:PnjDelaySeconds"] = "3600",
-                ["RateLimiting:PermitLimit"] = "10000"
+                ["RateLimiting:PermitLimit"] = "10000",
+                ["RateLimiting:AuthPermitLimit"] = "10000"
             });
         });
     }
@@ -69,6 +73,7 @@ public sealed class LomeLifeApiFactory : WebApplicationFactory<Program>
             Environment.SetEnvironmentVariable("Requests__DiffusionDelaySeconds", null);
             Environment.SetEnvironmentVariable("Requests__PnjDelaySeconds", null);
             Environment.SetEnvironmentVariable("RateLimiting__PermitLimit", null);
+            Environment.SetEnvironmentVariable("RateLimiting__AuthPermitLimit", null);
             if (File.Exists(_dbPath))
             {
                 try { File.Delete(_dbPath); } catch { /* best effort */ }
@@ -285,6 +290,35 @@ public class ApiIntegrationTests : IClassFixture<LomeLifeApiFactory>
         // Joueur normal → 403.
         var denied = await _client.SendAsync(Authed(HttpMethod.Get, "/api/admin/reports", playerToken));
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+    }
+
+    [Fact]
+    public async Task PatchMe_RequiresIdempotencyKey_AndReplays()
+    {
+        await _factory.EnsureDatabaseAsync();
+        var token = await RegisterAndLoginAsync("modif", "modif@test.dev");
+
+        // Sans Idempotency-Key → 400 (comme les autres endpoints à effet de bord).
+        var noKey = await _client.SendAsync(Authed(HttpMethod.Patch, "/api/characters/me", token,
+            new { displayName = "NouveauNom" }));
+        Assert.Equal(HttpStatusCode.BadRequest, noKey.StatusCode);
+
+        // Avec clé → 200, et le rejeu retourne la réponse stockée (pas de ré-exécution).
+        var patch = await _client.SendAsync(Authed(HttpMethod.Patch, "/api/characters/me", token,
+            new { displayName = "NouveauNom" }, "patch-key-1"));
+        Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
+        var data = await DataAsync(patch);
+        Assert.Equal("NouveauNom", data.GetProperty("displayName").GetString());
+
+        var replay = await _client.SendAsync(Authed(HttpMethod.Patch, "/api/characters/me", token,
+            new { displayName = "AutreNom" }, "patch-key-1"));
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        var replayData = await DataAsync(replay);
+        Assert.Equal("NouveauNom", replayData.GetProperty("displayName").GetString());
+
+        // Headers de sécurité présents sur les réponses API.
+        Assert.Equal("nosniff", patch.Headers.GetValues("X-Content-Type-Options").First());
+        Assert.Equal("DENY", patch.Headers.GetValues("X-Frame-Options").First());
     }
 
     [Fact]

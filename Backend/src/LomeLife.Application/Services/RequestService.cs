@@ -4,6 +4,7 @@ using LomeLife.Domain;
 using LomeLife.Domain.Entities;
 using LomeLife.Domain.Errors;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace LomeLife.Application.Services;
 
@@ -24,20 +25,25 @@ public interface IRequestService
 
 /// <summary>
 /// Cœur du jeu : machine à états des demandes (CDC §6.1).
-/// Toutes les méthodes mutantes sont pensées pour être appelées
-/// dans la transaction gérée par IIdempotencyService.
+/// Les méthodes mutantes à effet financier (Confirm/Cancel) garantissent leur
+/// propre atomicité via BeginTransactionIfNeededAsync : la transaction est
+/// partagée avec IIdempotencyService quand elle existe déjà, sinon ouverte
+/// ici — transition d'état, wallet et ledger commitent toujours ensemble.
 /// </summary>
 public sealed class RequestService : IRequestService
 {
     private const long MaxAmount = 100_000_000; // plafond anti-inflation (CDC §7.3)
+    private const long LargeAmountThreshold = 1_000_000; // seuil de log sécurité (montants suspects)
 
     private readonly IAppDbContext _db;
     private readonly IEconomyService _economy;
+    private readonly ILogger<RequestService>? _logger;
 
-    public RequestService(IAppDbContext db, IEconomyService economy)
+    public RequestService(IAppDbContext db, IEconomyService economy, ILogger<RequestService>? logger = null)
     {
         _db = db;
         _economy = economy;
+        _logger = logger;
     }
 
     // ------------------------------------------------------------------
@@ -198,12 +204,20 @@ public sealed class RequestService : IRequestService
     // ------------------------------------------------------------------
     public async Task<RequestResponseDto> ConfirmAsync(Guid userId, Guid requestId, CancellationToken ct = default)
     {
+        // Atomicité financière : transition d'état + débit wallet + écritures ledger
+        // dans UNE transaction. Si appelée via IIdempotencyService, la transaction est
+        // déjà ouverte — BeginTransactionIfNeededAsync ne l'imbrique pas.
+        await using var tx = await _db.BeginTransactionIfNeededAsync(ct);
+
         var character = await GetCharacterAsync(userId, ct);
         var request = await _db.Requests.FirstOrDefaultAsync(r => r.Id == requestId, ct)
             ?? throw LomeLifeException.NotFound("Demande introuvable.");
 
         if (request.ClientCharacterId != character.Id)
         {
+            _logger?.LogWarning(
+                "IDOR suspect : utilisateur {UserId} tente de confirmer la demande {RequestId} d'un autre client.",
+                userId, requestId);
             throw LomeLifeException.Forbidden("Seul le client peut confirmer cette demande.");
         }
 
@@ -211,6 +225,12 @@ public sealed class RequestService : IRequestService
         if (finalAmount <= 0)
         {
             throw LomeLifeException.Unprocessable("NO_AMOUNT", "Aucun montant à réserver.");
+        }
+        if (finalAmount > LargeAmountThreshold)
+        {
+            _logger?.LogWarning(
+                "Montant élevé réservé : {Amount} FCFA sur la demande {RequestId} (client {UserId}).",
+                finalAmount, requestId, userId);
         }
 
         request.AgreedAmount = finalAmount;
@@ -220,6 +240,10 @@ public sealed class RequestService : IRequestService
         await _economy.ReserveAsync(request, ct);
 
         await _db.SaveChangesAsync(ct);
+        if (tx is not null)
+        {
+            await tx.CommitAsync(ct);
+        }
         return ToDto(request);
     }
 
@@ -256,6 +280,10 @@ public sealed class RequestService : IRequestService
     // ------------------------------------------------------------------
     public async Task<RequestResponseDto> CancelAsync(Guid userId, Guid requestId, CancellationToken ct = default)
     {
+        // Atomicité : transition + remboursement escrow + ledger dans une transaction
+        // (partagée avec IIdempotencyService quand l'appel vient du contrôleur).
+        await using var tx = await _db.BeginTransactionIfNeededAsync(ct);
+
         var character = await GetCharacterAsync(userId, ct);
         var request = await _db.Requests.FirstOrDefaultAsync(r => r.Id == requestId, ct)
             ?? throw LomeLifeException.NotFound("Demande introuvable.");
@@ -303,6 +331,10 @@ public sealed class RequestService : IRequestService
         }
 
         await _db.SaveChangesAsync(ct);
+        if (tx is not null)
+        {
+            await tx.CommitAsync(ct);
+        }
         return ToDto(request);
     }
 
@@ -397,6 +429,10 @@ public sealed class RequestService : IRequestService
 
         if (request.ClientCharacterId != character.Id && request.ProviderCharacterId != character.Id)
         {
+            // IDOR : la demande existe mais n'appartient pas à ce joueur.
+            _logger?.LogWarning(
+                "IDOR suspect : utilisateur {UserId} tente d'accéder à la demande {RequestId} dont il n'est pas partie.",
+                userId, requestId);
             throw LomeLifeException.NotFound("Demande introuvable.");
         }
         return (character, request);

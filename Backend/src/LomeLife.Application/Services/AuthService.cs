@@ -6,6 +6,7 @@ using LomeLife.Domain;
 using LomeLife.Domain.Entities;
 using LomeLife.Domain.Errors;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace LomeLife.Application.Services;
 
@@ -26,11 +27,13 @@ public sealed partial class AuthService : IAuthService
 
     private readonly IAppDbContext _db;
     private readonly AuthOptions _options;
+    private readonly ILogger<AuthService>? _logger;
 
-    public AuthService(IAppDbContext db, AuthOptions options)
+    public AuthService(IAppDbContext db, AuthOptions options, ILogger<AuthService>? logger = null)
     {
         _db = db;
         _options = options;
+        _logger = logger;
     }
 
     public async Task<(User User, Character Character)> RegisterAsync(RegisterRequestDto dto, CancellationToken ct = default)
@@ -107,6 +110,8 @@ public sealed partial class AuthService : IAuthService
         // Message identique pour email inconnu et mauvais mot de passe (pas d'énumération).
         if (user is null || !PasswordHasher.Verify(dto.Password ?? string.Empty, user.PasswordHash))
         {
+            // Jamais le mot de passe dans les logs — email seul (détection brute-force).
+            _logger?.LogWarning("Connexion échouée pour l'email {Email}.", email);
             throw LomeLifeException.Unauthorized("Identifiants invalides.");
         }
 

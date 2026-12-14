@@ -35,7 +35,7 @@ namespace LomeLife.Economy
                 return false;
             }
 
-            ApplyServerBalance(result.Data.balanceFcfa, result.Data.currency);
+            ApplyServerBalance(result.Data.balance, result.Data.currency);
             return true;
         }
 

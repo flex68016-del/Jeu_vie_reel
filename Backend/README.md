@@ -22,7 +22,9 @@ Architecture : `Api → Application → Domain`, `Infrastructure` en périphéri
 | `Requests__PnjDelaySeconds` | non | Délai avant éligibilité PNJ (défaut 30) |
 | `Requests__DiffusionDelaySeconds` | non | Délai avant diffusion d'une demande (défaut 5) |
 | `Requests__PollSeconds` | non | Intervalle du service lifecycle (défaut 5) |
-| `RateLimiting__PermitLimit` / `__WindowSeconds` | non | Rate limiting par IP (défaut 120/min) |
+| `RateLimiting__PermitLimit` / `__WindowSeconds` | non | Rate limiting global par IP (défaut 120/min) |
+| `RateLimiting__AuthPermitLimit` / `__AuthWindowSeconds` | non | Rate limiting strict sur register/login, fenêtre glissante par IP (défaut 5 req / 300 s) |
+| `Cors__AllowedOrigins__0…n` | non | Origines CORS autorisées (défaut : localhost:3000/5173/8080 — voir `Cors:AllowedOrigins` dans appsettings) |
 
 `appsettings.json` ne contient **aucun secret**. `appsettings.Development.json` contient
 uniquement des credentials **locaux de développement** (postgres/docker + clé JWT jetable) ;
@@ -55,7 +57,7 @@ dotnet build         # compile les 5 projets
 | Endpoint | Auth | Idempotence |
 |---|---|---|
 | `POST /api/auth/register` · `POST /api/auth/login` | non | non |
-| `GET/PATCH /api/characters/me` · `GET /api/characters/{id}` | oui | — |
+| `GET/PATCH /api/characters/me` · `GET /api/characters/{id}` | oui | PATCH : oui |
 | `GET /api/jobs` · `POST /api/jobs/activate` · `GET /api/jobs/me` | oui | activate : oui |
 | `POST /api/requests` · `GET /api/requests` · `GET /api/requests/{id}` | oui | create : oui |
 | `POST /api/requests/{id}/accept` · `/counter-offer` · `/confirm` · `/start` · `/complete` · `/cancel` · `/dispute` · `/rate` | oui | oui |
@@ -71,7 +73,10 @@ Machine à états des demandes : `PUBLISHED → DIFFUSED → NEGOTIATING → RES
 - Litiges (`DISPUTED`) : pas encore d'arbitrage admin — transitions manuelles uniquement.
 - Escrow comptable : comptes `escrow:{requestId}` dans LedgerEntries (pas de table Wallet dédiée).
 - Réservation/annulation PNJ : marquage `IsPnjEligible` uniquement — aucun PNJ n'exécute encore la prestation.
-- CORS ouvert (`AllowAnyOrigin`) : à restreindre aux origines clients avant production.
+- CORS restreint via `Cors:AllowedOrigins` (plus de `AllowAnyOrigin`) — penser à le configurer pour les origines clientes réelles.
+- Idempotence : check + insert du record dans la transaction métier ; une violation de l'index unique `(UserId, Endpoint, Key)` en cas de requêtes concurrentes rejoue la réponse stockée. Seules les réponses produites sont mémorisées — une exception (erreur serveur/validation bloquante) rollback tout et n'est pas rejouée (le rejeu ré-exécute et reproduit la même erreur).
+- Atomicité financière : `ConfirmAsync`/`CancelAsync` (escrow) et `PayAsync` ouvrent leur propre transaction SQL quand aucun wrapper idempotent n'est présent — transition d'état, wallet et ledger commitent ensemble.
+- Test de concurrence idempotence réelle : nécessite PostgreSQL (deux connexions) — non couvert par les tests SQLite.
 - `GET /api/transactions` : curseur par date (pas de tri stable id+date composite).
 - Redis provisionné (docker-compose) mais pas encore consommé (cache/présence futurs).
 - Tests : EF SQLite fichier temporaire (les migrations PostgreSQL ne sont pas exercées en test).

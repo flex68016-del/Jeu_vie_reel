@@ -179,6 +179,109 @@ public class EconomyAndRequestServiceTests : IAsyncLifetime
         Assert.Equal(RequestState.CANCELLED, final.State);
     }
 
+    // ------------------------------------------------------------------
+    // Atomicité escrow : un échec en cours de ConfirmAsync ne laisse
+    // AUCUN effet de bord (état, wallet, transactions, ledger).
+    // ------------------------------------------------------------------
+    [Fact]
+    public async Task Confirm_InsufficientFunds_RollsBackCompletely()
+    {
+        var (clientId, _) = await RegisterAsync("pauvre", "pauvre@test.dev");
+        var (providerId, providerCharId) = await RegisterAsync("prestat", "prestat@test.dev");
+        var providerCharacter = await _db.Characters.SingleAsync(c => c.Id == providerCharId);
+        providerCharacter.ActiveJobKey = "zemidjan";
+        await _db.SaveChangesAsync();
+
+        // Wallet client créé puis vidé (capital de départ 1000 → 10).
+        await _economy.GetWalletAsync(clientId);
+        var wallet = await _db.Wallets.SingleAsync(w => w.UserId == clientId);
+        wallet.Balance = 10;
+        await _db.SaveChangesAsync();
+
+        var created = await _requests.CreateAsync(clientId, new CreateRequestDto(
+            ServiceTypes.Transport, "Course", 500, "A", "B", null, null, null));
+        await _requests.AcceptAsync(providerId, created.Id, new AcceptRequestDto(500));
+
+        var ex = await Assert.ThrowsAsync<LomeLifeException>(() =>
+            _requests.ConfirmAsync(clientId, created.Id, default));
+        Assert.Equal("INSUFFICIENT_FUNDS", ex.Code);
+
+        // Le contexte track encore l'entité mutée en mémoire : on repart de l'état persisté.
+        _db.ChangeTracker.Clear();
+
+        var persisted = await _db.Requests.SingleAsync(r => r.Id == created.Id);
+        Assert.Equal(RequestState.NEGOTIATING, persisted.State); // pas RESERVED
+
+        var persistedWallet = await _db.Wallets.SingleAsync(w => w.UserId == clientId);
+        Assert.Equal(10, persistedWallet.Balance); // pas débité
+
+        // Aucune écriture financière liée à cette demande.
+        Assert.Equal(0, await _db.Transactions.CountAsync(t => t.RequestId == created.Id));
+        Assert.Equal(0, await _db.LedgerEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task Cancel_Reserved_CommitsReservationAndRefundTogether()
+    {
+        // Annulation d'une demande RESERVED : la transition + le remboursement
+        // escrow + les écritures ledger commitent dans la même transaction
+        // (CancelAsync gère sa propre transaction quand aucun wrapper idempotent
+        // n'est présent).
+        var (clientId, _) = await RegisterAsync("clientok", "clientok@test.dev");
+        var (providerId, providerCharId) = await RegisterAsync("driverok", "driverok@test.dev");
+        var providerCharacter = await _db.Characters.SingleAsync(c => c.Id == providerCharId);
+        providerCharacter.ActiveJobKey = "directeur";
+        await _db.SaveChangesAsync();
+
+        var created = await _requests.CreateAsync(clientId, new CreateRequestDto(
+            ServiceTypes.Mission, "Audit", 300, null, null, null, null, null));
+        await _requests.CounterOfferAsync(providerId, created.Id, new CounterOfferDto(300, null));
+        await _requests.ConfirmAsync(clientId, created.Id, default);
+
+        await _requests.CancelAsync(clientId, created.Id, default);
+
+        _db.ChangeTracker.Clear();
+        var final = await _db.Requests.SingleAsync(r => r.Id == created.Id);
+        Assert.Equal(RequestState.CANCELLED, final.State);
+        var wallet = await _db.Wallets.SingleAsync(w => w.UserId == clientId);
+        Assert.Equal(1000, wallet.Balance);
+        // RESERVATION + REFUND = 2 transactions, 4 écritures ledger.
+        Assert.Equal(2, await _db.Transactions.CountAsync(t => t.RequestId == created.Id));
+        Assert.Equal(4, await _db.LedgerEntries.CountAsync());
+    }
+
+    // ------------------------------------------------------------------
+    // Idempotence : une exception de l'action n'est PAS stockée et le
+    // rejeu ré-exécute l'opération (sémantique documentée).
+    // ------------------------------------------------------------------
+    [Fact]
+    public async Task Idempotency_ActionThrows_NothingStored_ReplayReexecutes()
+    {
+        var (userId, _) = await RegisterAsync("thrower", "thrower@test.dev");
+        var endpoint = "POST /api/test-throw";
+        const string key = "throw-key";
+        var executions = 0;
+
+        await Assert.ThrowsAsync<LomeLifeException>(() =>
+            _idempotency.ExecuteAsync(endpoint, key, userId, _ =>
+            {
+                executions++;
+                throw LomeLifeException.Unprocessable("BOOM", "échec volontaire");
+            }));
+
+        // Rien de mémorisé : le rejeu ré-exécute l'action.
+        Assert.Empty(_db.IdempotencyRecords);
+
+        await Assert.ThrowsAsync<LomeLifeException>(() =>
+            _idempotency.ExecuteAsync(endpoint, key, userId, _ =>
+            {
+                executions++;
+                throw LomeLifeException.Unprocessable("BOOM", "échec volontaire");
+            }));
+        Assert.Equal(2, executions);
+        Assert.Empty(_db.IdempotencyRecords);
+    }
+
     [Fact]
     public async Task Request_Accept_RequiresMatchingJob()
     {

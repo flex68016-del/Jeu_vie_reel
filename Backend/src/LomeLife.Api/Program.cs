@@ -51,7 +51,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 builder.Services.AddAuthorization();
 
-// ---------- Rate limiting (CDC §13.3) : fenêtre fixe par IP ----------
+// ---------- Rate limiting (CDC §13.3) ----------
+// Global : fenêtre fixe par IP. Policy "auth" : fenêtre glissante stricte
+// sur register/login (protection anti force-brute / énumération).
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -64,6 +66,20 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromSeconds(builder.Configuration.GetValue("RateLimiting:WindowSeconds", 60)),
                 QueueLimit = 0
             }));
+
+    var authPermitLimit = builder.Configuration.GetValue("RateLimiting:AuthPermitLimit", 5);
+    var authWindowSeconds = builder.Configuration.GetValue("RateLimiting:AuthWindowSeconds", 300);
+    options.AddPolicy("auth", httpContext =>
+        RateLimitPartition.GetSlidingWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = authPermitLimit,
+                Window = TimeSpan.FromSeconds(authWindowSeconds),
+                SegmentsPerWindow = 6,
+                QueueLimit = 0
+            }));
+
     options.OnRejected = async (ctx, ct) =>
     {
         ctx.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
@@ -77,13 +93,25 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
-// CORS : prototype — restreindre aux origines clients connues avant production.
+// CORS : origines explicites via Cors:AllowedOrigins (jamais AllowAnyOrigin
+// en production, et jamais AllowCredentials avec AllowAnyOrigin).
+// Défaut = origines de dev locales ; surcharger via appsettings/env.
+var configuredOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins").Get<string[]>();
+var allowedOrigins = configuredOrigins is { Length: > 0 }
+    ? configuredOrigins
+    : new[] { "http://localhost:3000", "http://localhost:5173", "http://localhost:8080" };
+
 builder.Services.AddCors(options =>
-    options.AddDefaultPolicy(policy => policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
+    options.AddDefaultPolicy(policy => policy
+        .WithOrigins(allowedOrigins)
+        .AllowAnyMethod()
+        .AllowAnyHeader()));
 
 // ---------- Pipeline ----------
 var app = builder.Build();
 
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<ApiExceptionMiddleware>();
 app.UseCors();
 app.UseRateLimiter();
