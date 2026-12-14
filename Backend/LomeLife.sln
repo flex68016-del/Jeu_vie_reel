@@ -1,0 +1,57 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{5A56C732-17D2-432F-84FE-79A04792DDA8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LomeLife.Api", "src\LomeLife.Api\LomeLife.Api.csproj", "{9AC34060-B506-4B87-9C71-0831A8158E4A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LomeLife.Application", "src\LomeLife.Application\LomeLife.Application.csproj", "{132B4DA8-EE21-4A4E-B71C-1A9CA3B1172E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LomeLife.Domain", "src\LomeLife.Domain\LomeLife.Domain.csproj", "{083C6C68-A871-4065-8577-523ED308E855}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LomeLife.Infrastructure", "src\LomeLife.Infrastructure\LomeLife.Infrastructure.csproj", "{07D275C5-7E48-42BF-A7B9-3FED75659641}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{23CA690C-789A-46B9-9F51-B62F8B6F1FEB}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LomeLife.Tests", "tests\LomeLife.Tests\LomeLife.Tests.csproj", "{40E75A7F-EE95-42D1-9A33-6AA4EC889A66}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{9AC34060-B506-4B87-9C71-0831A8158E4A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9AC34060-B506-4B87-9C71-0831A8158E4A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9AC34060-B506-4B87-9C71-0831A8158E4A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9AC34060-B506-4B87-9C71-0831A8158E4A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{132B4DA8-EE21-4A4E-B71C-1A9CA3B1172E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{132B4DA8-EE21-4A4E-B71C-1A9CA3B1172E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{132B4DA8-EE21-4A4E-B71C-1A9CA3B1172E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{132B4DA8-EE21-4A4E-B71C-1A9CA3B1172E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{083C6C68-A871-4065-8577-523ED308E855}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{083C6C68-A871-4065-8577-523ED308E855}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{083C6C68-A871-4065-8577-523ED308E855}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{083C6C68-A871-4065-8577-523ED308E855}.Release|Any CPU.Build.0 = Release|Any CPU
+		{07D275C5-7E48-42BF-A7B9-3FED75659641}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{07D275C5-7E48-42BF-A7B9-3FED75659641}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{07D275C5-7E48-42BF-A7B9-3FED75659641}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{07D275C5-7E48-42BF-A7B9-3FED75659641}.Release|Any CPU.Build.0 = Release|Any CPU
+		{40E75A7F-EE95-42D1-9A33-6AA4EC889A66}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{40E75A7F-EE95-42D1-9A33-6AA4EC889A66}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{40E75A7F-EE95-42D1-9A33-6AA4EC889A66}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{40E75A7F-EE95-42D1-9A33-6AA4EC889A66}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{9AC34060-B506-4B87-9C71-0831A8158E4A} = {5A56C732-17D2-432F-84FE-79A04792DDA8}
+		{132B4DA8-EE21-4A4E-B71C-1A9CA3B1172E} = {5A56C732-17D2-432F-84FE-79A04792DDA8}
+		{083C6C68-A871-4065-8577-523ED308E855} = {5A56C732-17D2-432F-84FE-79A04792DDA8}
+		{07D275C5-7E48-42BF-A7B9-3FED75659641} = {5A56C732-17D2-432F-84FE-79A04792DDA8}
+		{40E75A7F-EE95-42D1-9A33-6AA4EC889A66} = {23CA690C-789A-46B9-9F51-B62F8B6F1FEB}
+	EndGlobalSection
+EndGlobal
