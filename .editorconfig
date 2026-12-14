@@ -1,0 +1,42 @@
+# ============================================================
+# EditorConfig — Lomé Life
+# UTF-8 partout, indentation cohérente
+# ============================================================
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# C# — 4 espaces (convention .NET / Unity)
+[*.cs]
+indent_size = 4
+
+[*.{csproj,props,targets,sln}]
+indent_size = 2
+
+# JSON / YAML / Markdown — 2 espaces
+[*.{json,yml,yaml}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+# XML (Unity scenes, project files générés — on ne les reformate pas)
+[*.{xml,unity,prefab,asset,meta}]
+indent_style = unset
+indent_size = unset
+trim_trailing_whitespace = false
+end_of_line = unset
+
+# Fichiers générés — ne pas toucher
+[*.{min.js,min.css}]
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+
+[Makefile]
+indent_style = tab

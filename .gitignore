@@ -1,0 +1,75 @@
+# ============================================================
+# Lomé Life — .gitignore
+# Unity + .NET + secrets + OS
+# ============================================================
+
+# ---------- Unity ----------
+.vs/
+.vscode/
+.idea/
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# Unity generated / crash reports
+crashlytics-build.properties
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# Asset store tools leftovers
+Assets/AssetStoreTools*
+
+# ---------- .NET ----------
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Test / coverage
+TestResults/
+*.trx
+coverage*.xml
+coverage*.json
+
+# ---------- Secrets & local config ----------
+.env
+*.env
+!.env.example
+appsettings.*.local.json
+*.pfx
+*.p12
+*.key
+*.pem
+secrets.json
+# Garder les appsettings de base, ignorer les surcharges locales sensibles
+appsettings.Local.json
+appsettings.*.Local.json
+
+# ---------- Node (outils éventuels) ----------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ---------- OS ----------
+Thumbs.db
+Desktop.ini
+ehthumbs.db
+$RECYCLE.BIN/
+.DS_Store
