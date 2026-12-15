@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6e95e219c698aa24997f028d09dba83a, type: 3}
+  m_Name: Job_Directeur
+  m_EditorClassIdentifier: LomeLife::LomeLife.ScriptableObjects.Settings.JobData
+  jobId: directeur
+  displayName: Directeur / client professionnel
+  description: "Publie des missions et commandes des prestations aux joueurs et entreprises
+    (CDC \xA75.2)."
+  baseReputation: 50

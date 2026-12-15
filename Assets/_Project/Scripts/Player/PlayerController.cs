@@ -22,7 +22,7 @@ namespace LomeLife.Player
         [SerializeField] private LayerMask _interactionMask = ~0;
 
         private CharacterController _controller;
-        private Camera _mainCamera;
+        private UnityEngine.Camera _mainCamera;
         private float _verticalVelocity;
 
         public IInteractable CurrentInteractable { get; private set; }
@@ -30,7 +30,7 @@ namespace LomeLife.Player
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
-            _mainCamera = Camera.main;
+            _mainCamera = UnityEngine.Camera.main;
         }
 
         private void Update()

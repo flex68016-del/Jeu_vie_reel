@@ -152,6 +152,29 @@ namespace LomeLife.Networking
             public string state;
         }
 
+        /// <summary>PaymentResponseDto backend.</summary>
+        [Serializable]
+        public class PaymentResponse
+        {
+            public string transactionId;
+            public int ledgerEntries;
+            public long newBalance;
+        }
+
+        /// <summary>PaymentRequestDto backend : reglement d'une demande via requestId.</summary>
+        [Serializable]
+        public class PaymentRequestPayload
+        {
+            public string requestId;
+        }
+
+        /// <summary>RateRequestDto backend (score 1-5).</summary>
+        [Serializable]
+        public class RateRequestPayload
+        {
+            public int score;
+        }
+
         /// <summary>ApiError backend : { code, message, details? }.</summary>
         [Serializable]
         public class ApiErrorBody
@@ -227,6 +250,17 @@ namespace LomeLife.Networking
             public string ErrorMessage => error != null ? error.message : null;
         }
 
+        [Serializable]
+        public class PaymentEnvelope : IApiEnvelope<PaymentResponse>
+        {
+            public bool success;
+            public PaymentResponse data;
+            public ApiErrorBody error;
+            public bool Success => success;
+            public PaymentResponse Data => data;
+            public string ErrorMessage => error != null ? error.message : null;
+        }
+
         // ------------------------------------------------------------------ Resultat
 
         public class ApiResult<T>
@@ -294,9 +328,35 @@ namespace LomeLife.Networking
                 new CounterOfferPayload { amount = amountFcfa, message = string.Empty }, authenticated: true);
         }
 
+        /// <summary>Le client confirme le montant → escrow serveur (NEGOTIATING → RESERVED).</summary>
+        public async Task<ApiResult<ServiceRequestDto>> ConfirmRequestAsync(string requestId)
+        {
+            return await SendAsync<ServiceRequestDto, RequestEnvelope>(UnityWebRequest.kHttpVerbPOST, $"/api/requests/{requestId}/confirm", null, authenticated: true);
+        }
+
+        /// <summary>Le prestataire demarre la prestation (RESERVED → IN_PROGRESS).</summary>
+        public async Task<ApiResult<ServiceRequestDto>> StartRequestAsync(string requestId)
+        {
+            return await SendAsync<ServiceRequestDto, RequestEnvelope>(UnityWebRequest.kHttpVerbPOST, $"/api/requests/{requestId}/start", null, authenticated: true);
+        }
+
         public async Task<ApiResult<ServiceRequestDto>> CompleteRequestAsync(string requestId)
         {
             return await SendAsync<ServiceRequestDto, RequestEnvelope>(UnityWebRequest.kHttpVerbPOST, $"/api/requests/{requestId}/complete", null, authenticated: true);
+        }
+
+        /// <summary>Reglement de la demande : sortie de l'escrow vers le prestataire (COMPLETED → PAID).</summary>
+        public async Task<ApiResult<PaymentResponse>> PayRequestAsync(string requestId)
+        {
+            return await SendAsync<PaymentResponse, PaymentEnvelope>(UnityWebRequest.kHttpVerbPOST, "/api/payments",
+                new PaymentRequestPayload { requestId = requestId }, authenticated: true);
+        }
+
+        /// <summary>Notation 1-5 apres paiement (PAID → RATED).</summary>
+        public async Task<ApiResult<ServiceRequestDto>> RateRequestAsync(string requestId, int score)
+        {
+            return await SendAsync<ServiceRequestDto, RequestEnvelope>(UnityWebRequest.kHttpVerbPOST, $"/api/requests/{requestId}/rate",
+                new RateRequestPayload { score = score }, authenticated: true);
         }
 
         // ------------------------------------------------------------------ Transport

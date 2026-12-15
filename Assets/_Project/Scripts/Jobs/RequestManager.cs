@@ -121,6 +121,32 @@ namespace LomeLife.Jobs
             return true;
         }
 
+        /// <summary>Le client confirme le montant convenu : le serveur bloque l'escrow.</summary>
+        public async Task<bool> ConfirmAsync(string requestId)
+        {
+            var result = await _apiClient.ConfirmRequestAsync(requestId);
+            if (!result.Success)
+            {
+                Debug.LogWarning($"[RequestManager] Confirm echec : {result.Error}");
+                return false;
+            }
+            await RefreshRequestsAsync();
+            return true;
+        }
+
+        /// <summary>Le prestataire demarre la prestation en cours.</summary>
+        public async Task<bool> StartAsync(string requestId)
+        {
+            var result = await _apiClient.StartRequestAsync(requestId);
+            if (!result.Success)
+            {
+                Debug.LogWarning($"[RequestManager] Start echec : {result.Error}");
+                return false;
+            }
+            await RefreshRequestsAsync();
+            return true;
+        }
+
         /// <summary>Marque une prestation comme terminee — le paiement reste execute par le serveur.</summary>
         public async Task<bool> CompleteAsync(string requestId)
         {
@@ -128,6 +154,32 @@ namespace LomeLife.Jobs
             if (!result.Success)
             {
                 Debug.LogWarning($"[RequestManager] Complete echec : {result.Error}");
+                return false;
+            }
+            await RefreshRequestsAsync();
+            return true;
+        }
+
+        /// <summary>Regle la demande : le serveur sort l'escrow vers le prestataire.</summary>
+        public async Task<bool> PayAsync(string requestId)
+        {
+            var result = await _apiClient.PayRequestAsync(requestId);
+            if (!result.Success)
+            {
+                Debug.LogWarning($"[RequestManager] Pay echec : {result.Error}");
+                return false;
+            }
+            await RefreshRequestsAsync();
+            return true;
+        }
+
+        /// <summary>Note la prestation apres paiement (score 1-5).</summary>
+        public async Task<bool> RateAsync(string requestId, int score)
+        {
+            var result = await _apiClient.RateRequestAsync(requestId, score);
+            if (!result.Success)
+            {
+                Debug.LogWarning($"[RequestManager] Rate echec : {result.Error}");
                 return false;
             }
             await RefreshRequestsAsync();

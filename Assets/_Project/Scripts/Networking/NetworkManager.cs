@@ -100,7 +100,7 @@ namespace LomeLife.Networking
             SessionStartedEvent?.Invoke();
         }
 
-        private void OnServerStopped()
+        private void OnServerStopped(bool serverInitiatedShutdown)
         {
             SessionStoppedEvent?.Invoke();
         }
