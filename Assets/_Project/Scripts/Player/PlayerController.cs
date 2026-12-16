@@ -1,3 +1,4 @@
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -23,6 +24,7 @@ namespace LomeLife.Player
 
         private CharacterController _controller;
         private UnityEngine.Camera _mainCamera;
+        private NetworkObject _networkObject;
         private float _verticalVelocity;
 
         public IInteractable CurrentInteractable { get; private set; }
@@ -30,11 +32,19 @@ namespace LomeLife.Player
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
+            _networkObject = GetComponent<NetworkObject>();
             _mainCamera = UnityEngine.Camera.main;
         }
 
         private void Update()
         {
+            // En session réseau, seul le propriétaire du NetworkObject lit les entrées ;
+            // les autres instances sont déplacées par NetworkTransform (autorité owner).
+            if (_networkObject != null && _networkObject.IsSpawned && !_networkObject.IsOwner)
+            {
+                return;
+            }
+
             HandleMovement();
             HandleInteraction();
         }

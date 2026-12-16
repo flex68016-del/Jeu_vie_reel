@@ -34,24 +34,25 @@ namespace LomeLife.Editor
     {
         private const string ScenePath = "Assets/_Project/Scenes/Bootstrap.unity";
         private const string JobDataFolder = "Assets/_Project/ScriptableObjects/Settings";
+        private const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
         private const string BackendUrl = "http://localhost:5201";
 
         [MenuItem("LomeLife/Build Bootstrap Scene")]
         public static void Build()
         {
             JobData[] jobs = EnsureJobDataAssets();
+            GameObject playerPrefab = EnsurePlayerPrefab();
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             GameObject bootstrap = CreateBootstrapRoot();
             GameObject managers = CreateManagers(bootstrap.transform, jobs);
-            GameObject networking = CreateNetworking(bootstrap.transform);
-            GameObject player = CreatePlayer(bootstrap.transform);
-            GameObject cameraObject = CreateCamera(bootstrap.transform, player.transform);
+            GameObject networking = CreateNetworking(bootstrap.transform, playerPrefab);
+            GameObject cameraObject = CreateCamera(bootstrap.transform);
             GameObject phone = CreateVirtualPhone(bootstrap.transform);
             CreateWorld(bootstrap.transform);
 
-            WireBootstrap(bootstrap, managers, networking, player, cameraObject, phone);
+            WireBootstrap(bootstrap, managers, networking, cameraObject, phone);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -92,7 +93,7 @@ namespace LomeLife.Editor
             return go;
         }
 
-        private static GameObject CreateNetworking(Transform parent)
+        private static GameObject CreateNetworking(Transform parent, GameObject playerPrefab)
         {
             var go = new GameObject("Networking");
             go.transform.SetParent(parent, false);
@@ -112,19 +113,27 @@ namespace LomeLife.Editor
             {
                 NetworkTransport = transport,
                 TickRate = 30,
-                EnableSceneManagement = true
+                EnableSceneManagement = true,
+                PlayerPrefab = playerPrefab
             };
 
             SetObject(wrapper, "_netcode", netcode);
             return go;
         }
 
-        private static GameObject CreatePlayer(Transform parent)
+        private static GameObject EnsurePlayerPrefab()
         {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath) != null)
+            {
+                AssetDatabase.DeleteAsset(PlayerPrefabPath);
+            }
+
             var go = new GameObject("Player");
-            go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(0f, 0f, 0f);
             go.tag = "Player";
+
+            go.AddComponent<Unity.Netcode.NetworkObject>();
+            var networkTransform = go.AddComponent<Unity.Netcode.Components.NetworkTransform>();
+            networkTransform.AuthorityMode = Unity.Netcode.Components.NetworkTransform.AuthorityModes.Owner;
 
             var controller = go.AddComponent<CharacterController>();
             controller.center = new Vector3(0f, 1f, 0f);
@@ -137,10 +146,14 @@ namespace LomeLife.Editor
             go.AddComponent<PlayerController>();
             CreateVisualPrimitive(PrimitiveType.Capsule, "Visual", go.transform,
                 new Vector3(0f, 1f, 0f), new Vector3(0.8f, 1f, 0.8f));
-            return go;
+
+            PrefabUtility.SaveAsPrefabAsset(go, PlayerPrefabPath);
+            UnityEngine.Object.DestroyImmediate(go);
+            AssetDatabase.SaveAssets();
+            return AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
         }
 
-        private static GameObject CreateCamera(Transform parent, Transform target)
+        private static GameObject CreateCamera(Transform parent)
         {
             var go = new GameObject("Main Camera");
             go.transform.SetParent(parent, false);
@@ -153,8 +166,7 @@ namespace LomeLife.Editor
             camera.farClipPlane = 1000f;
             go.AddComponent<AudioListener>();
 
-            CameraController controller = go.AddComponent<CameraController>();
-            SetObject(controller, "_target", target);
+            go.AddComponent<CameraController>();
             return go;
         }
 
@@ -307,7 +319,7 @@ namespace LomeLife.Editor
         }
 
         private static void WireBootstrap(GameObject bootstrap, GameObject managers, GameObject networking,
-            GameObject player, GameObject cameraObject, GameObject phone)
+            GameObject cameraObject, GameObject phone)
         {
             var gameBootstrap = bootstrap.GetComponent<GameBootstrap>();
             var so = new SerializedObject(gameBootstrap);
@@ -315,7 +327,6 @@ namespace LomeLife.Editor
             SetObject(so, "_gameManager", managers.GetComponent<GameManager>());
             SetObject(so, "_networkManager", networking.GetComponent<LomeNetworkManager>());
             SetObject(so, "_apiClient", managers.GetComponent<ApiClient>());
-            SetObject(so, "_playerController", player.GetComponent<PlayerController>());
             SetObject(so, "_cameraController", cameraObject.GetComponent<CameraController>());
             SetObject(so, "_jobManager", managers.GetComponent<JobManager>());
             SetObject(so, "_requestManager", managers.GetComponent<RequestManager>());

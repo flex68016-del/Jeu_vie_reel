@@ -41,14 +41,6 @@ namespace LomeLife.Camera
 
         private void Awake()
         {
-            if (_target == null)
-            {
-                var player = GameObject.FindWithTag("Player");
-                if (player != null)
-                {
-                    _target = player.transform;
-                }
-            }
             _yaw = transform.eulerAngles.y;
             _currentDistance = _thirdPersonDistance;
         }
@@ -57,11 +49,36 @@ namespace LomeLife.Camera
         {
             if (_target == null)
             {
-                return;
+                TryAcquireTarget();
+                if (_target == null)
+                {
+                    return;
+                }
             }
 
             HandleOrbitInput();
             ApplyView();
+        }
+
+        /// <summary>Cible = joueur local en session réseau, sinon le GameObject tagué "Player" hors session.</summary>
+        private void TryAcquireTarget()
+        {
+            var netcode = Unity.Netcode.NetworkManager.Singleton;
+            if (netcode != null && netcode.IsListening)
+            {
+                var localPlayer = netcode.LocalClient != null ? netcode.LocalClient.PlayerObject : null;
+                if (localPlayer != null)
+                {
+                    _target = localPlayer.transform;
+                }
+                return;
+            }
+
+            var player = GameObject.FindWithTag("Player");
+            if (player != null)
+            {
+                _target = player.transform;
+            }
         }
 
         /// <summary>Bascule 1re/3e personne — appele par la touche C ou un bouton UI.</summary>
